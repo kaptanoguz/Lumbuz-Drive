@@ -1,0 +1,56 @@
+# Build artifacts
+build/
+dist/
+*.pyc
+__pycache__/
+*.egg-info/
+*.spec.bak
+
+# PyInstaller
+*.manifest
+*.spec.debug
+
+# NSIS
+dist/*.exe
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Virtual environment
+venv/
+env/
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Large packages
+windows_build_package/
+windows_build_package.zip
+
+# API keys (see secrets.example.json)
+secrets.json
+
+# Written by the Release workflow
+VERSION
+
+# Backups, server env & secrets
+*.bak
+*.orig
+backup_*/
+*.env
+youtube-cookies.txt
+rclone*.conf
+*.conf
+
+# The library database: watch history, My List, folder paths and settings stay on the server computer
+data/
+data/homeflix.db
+data/homeflix.db-*
+
+# IPTV channel lists (their links carry the subscription login)
+data/iptv/

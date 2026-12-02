@@ -1,0 +1,10 @@
+[Unit]
+Description=Google Drive bağlantısı yanıt veriyor mu? Takıldıysa yeniden bağla
+After=lumbuz-drive.service
+
+[Service]
+Type=oneshot
+# Bağlı değilse ya da 30 saniyede klasörü listeleyemiyorsa bağlantıyı yeniden başlat.
+ExecStart=/bin/bash -c 'systemctl is-active -q lumbuz-drive.service || exit 0; \
+    if mountpoint -q /srv/lumbuz/Drive && timeout 30 ls /srv/lumbuz/Drive >/dev/null 2>&1; then exit 0; fi; \
+    echo "Drive yanıt vermiyor, yeniden bağlanıyor" | logger -t lumbuz-drive; systemctl restart lumbuz-drive.service'

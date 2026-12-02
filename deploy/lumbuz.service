@@ -1,0 +1,19 @@
+[Unit]
+Description=Lumbuz (online)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=lumbuz
+WorkingDirectory=/opt/lumbuz
+EnvironmentFile=/etc/lumbuz/lumbuz.env
+# Oynatma hataları journalctl'de hemen görünsün
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/lumbuz/venv/bin/python app.py --headless
+Restart=always
+RestartSec=5
+# Video dönüştürme (ffmpeg) arka plan işi sayılır; web isteklerini yavaşlatmasın
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

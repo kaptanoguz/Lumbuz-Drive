@@ -1,0 +1,41 @@
+[Unit]
+Description=Google Drive -> /srv/lumbuz/Drive (rclone, salt okunur, Lumbuz'un ikinci deposu)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=lumbuz
+# Önbellek boyutu /etc/lumbuz/lumbuz.env içinden değiştirilebilir (LUMBUZ_DRIVE_CACHE=10G gibi).
+Environment=LUMBUZ_DRIVE_CACHE=5G
+EnvironmentFile=/etc/lumbuz/lumbuz.env
+CacheDirectory=lumbuz-drive
+# Önceki bağlantı takılı kaldıysa temizle (hata verirse önemli değil).
+ExecStartPre=-/bin/fusermount3 -uz /srv/lumbuz/Drive
+ExecStartPre=-/bin/fusermount -uz /srv/lumbuz/Drive
+# Salt okunur: Lumbuz Drive'daki hiçbir dosyayı değiştiremez, silemez, paylaşamaz.
+# Akış için: izlenen dosya parça parça (32 MB'tan başlayıp büyüyerek) indirilir, önden 256 MB okunur ve diskte
+# önbelleğe yazılır; ileri/geri sarma önbellekten ya da yeni bir parçadan gelir. Drive kendi değişikliklerini
+# dakikada bir bildirir, bu yüzden klasör listesi uzun süre önbellekte tutulabilir.
+ExecStart=/usr/bin/rclone mount lumbuzdrive:Lumbuz /srv/lumbuz/Drive \
+    --config /etc/lumbuz/rclone-drive.conf \
+    --read-only --allow-other --umask 022 \
+    --cache-dir /var/cache/lumbuz-drive \
+    --vfs-cache-mode full \
+    --vfs-cache-max-size ${LUMBUZ_DRIVE_CACHE} \
+    --vfs-cache-max-age 72h --vfs-cache-min-free-space 3G \
+    --vfs-read-chunk-size 32M \
+    --vfs-read-chunk-size-limit 512M \
+    --vfs-read-ahead 256M \
+    --buffer-size 32M \
+    --dir-cache-time 1000h \
+    --poll-interval 1m \
+    --tpslimit 10 --tpslimit-burst 10 \
+    --drive-pacer-min-sleep 10ms \
+    --log-level NOTICE
+ExecStop=-/bin/fusermount3 -uz /srv/lumbuz/Drive
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

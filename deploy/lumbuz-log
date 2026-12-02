@@ -1,0 +1,35 @@
+#!/bin/bash
+# Lumbuz bağlantı kaydı: hangi cihaz (IP) ne zaman bağlandı, ne izledi, ne indirdi. En yeni en üstte.
+#   sudo lumbuz-log            son 50 kayıt
+#   sudo lumbuz-log 200        son 200 kayıt
+#   sudo lumbuz-log 50 1.2.3.4 sadece bu IP
+set -euo pipefail
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+set -a; . /etc/lumbuz/lumbuz.env; set +a
+exec /opt/lumbuz/venv/bin/python - "${LUMBUZ_DATA_DIR:-/var/lib/lumbuz}/homeflix.db" "${1:-50}" "${2:-}" <<'PY'
+import sqlite3, sys, time
+db, limit, ip = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+c.row_factory = sqlite3.Row
+names = {r['viewer']: r['name'] for r in c.execute("SELECT viewer, name FROM devices WHERE name != ''")}
+q, args = "SELECT * FROM activity", []
+if ip:
+    q += " WHERE ip = ?"
+    args.append(ip)
+rows = c.execute(q + " ORDER BY at DESC LIMIT ?", args + [limit]).fetchall()
+mins = lambda s: f"{int(s // 60)} dk" if s < 3600 else f"{int(s // 3600)} sa {int(s % 3600 // 60)} dk"
+for r in rows:
+    when = time.strftime('%d.%m %H:%M', time.localtime(r['at']))
+    who = 'yönetici' if r['viewer'] == 'local' else names.get(r['viewer']) or r['viewer'][:8]
+    if r['kind'] == 'watch':
+        what = f"izledi  {r['title'] or r['key']}  ({mins(r['pos'] or 0)}" + (f" / {mins(r['dur'])})" if r['dur'] else ")")
+    elif r['kind'] == 'download':
+        got, size = (r['pos'] or 0) + (r['sent'] or 0), r['size'] or 0
+        what = f"indirdi {r['title']}  ({'tamam' if size and got >= size else f'%{int(got * 100 / size) if size else 0}'}" \
+               f", {size / 1e9:.1f} GB)"
+    else:
+        what = "bağlandı"
+    print(f"{when}  {r['ip'] or '-':<16} {who:<14} {what}")
+if not rows:
+    print("Kayıt yok.")
+PY

@@ -1,0 +1,31 @@
+#!/bin/bash
+# Bilgisayardan Google Drive'a film ya da dizi yükler, bitince Lumbuz'a taratır.
+#   deploy/drive-yukle film "/media/.../Film Adı (2024)"      (klasör ya da tek dosya)
+#   deploy/drive-yukle dizi "/media/.../Dizi Adı"
+# Yarıda kalırsa aynı komutu tekrar çalıştır: bitenleri atlar, kalanları yükler.
+# Google günde en fazla 750 GB yüklemeye izin verir. Bu betik 700 GB'ta durur; ertesi gün aynı komutla devam et.
+set -euo pipefail
+REMOTE=lumbuzdrive
+SERVER=${LUMBUZ_SERVER:-lumbuz-oracle}
+case "${1:-}" in
+    film) DEST=Filmler ;;
+    dizi) DEST=Diziler ;;
+    *) echo "Kullanım: drive-yukle film|dizi \"/yol/Film Adı (2024)\""; exit 1 ;;
+esac
+SRC="${2:?Yüklenecek dosya ya da klasör}"
+[ -e "$SRC" ] || { echo "Bulunamadı: $SRC"; exit 1; }
+NAME="$(basename "$SRC")"
+if [ -d "$SRC" ]; then TARGET="$REMOTE:Lumbuz/$DEST/$NAME"; else TARGET="$REMOTE:Lumbuz/$DEST"; fi
+
+set +e
+rclone copy "$SRC" "$TARGET" --progress --transfers 2 --drive-chunk-size 128M \
+    --max-transfer 700G --cutoff-mode soft --exclude '._*' --exclude '.DS_Store'
+code=$?
+set -e
+if [ $code -eq 8 ]; then
+    echo "Bugünkü yükleme sınırına (700 GB) gelindi. Yarın aynı komutu tekrar çalıştır, kaldığı yerden devam eder."
+elif [ $code -ne 0 ]; then
+    echo "Yükleme tamamlanmadı (rclone hata kodu $code). Aynı komutu tekrar çalıştır."; exit $code
+fi
+echo "==> Lumbuz taranıyor"
+ssh "$SERVER" sudo lumbuz-scan || echo "Sunucuya ulaşılamadı. Sonra şunu çalıştır: ssh $SERVER sudo lumbuz-scan"

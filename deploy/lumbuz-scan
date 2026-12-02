@@ -1,0 +1,26 @@
+#!/bin/bash
+# Lumbuz kütüphanesini yeniden tarar (sunucuya film/dizi yükledikten sonra).
+#   sudo lumbuz-scan
+# Site şifresi (LUMBUZ_PASSWORD) açıksa önce onunla giriş yapar; şifre ekrana yazılmaz.
+set -euo pipefail
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+set -a; . /etc/lumbuz/lumbuz.env; set +a
+# Ek depolar (Hetzner kutusu: lumbuz-depo.service, Google Drive: lumbuz-drive.service) kuruluysa: bağlı ve yanıt
+# vermiyorsa tarama yapılmaz, yoksa oradaki filmler ve diziler listeden düşer. Bağlıysa klasör önbelleği tazelenir ki
+# yeni dosyalar görünsün.
+for pair in lumbuz-depo:/srv/lumbuz/Depo lumbuz-drive:/srv/lumbuz/Drive; do
+    UNIT="${pair%%:*}.service"; DEPO="${pair#*:}"
+    systemctl is-enabled -q "$UNIT" 2>/dev/null || continue
+    if ! mountpoint -q "$DEPO" || ! timeout 20 ls "$DEPO/Filmler" >/dev/null 2>&1; then
+        echo "Depo ($DEPO) bağlı değil ya da yanıt vermiyor; tarama atlandı." | tee /dev/stderr | logger -t lumbuz-scan
+        exit 0
+    fi
+    systemctl kill -s HUP "$UNIT" || true
+done
+URL="http://127.0.0.1:${LUMBUZ_PORT:-5000}"
+JAR="$(mktemp)"; trap 'rm -f "$JAR"' EXIT
+if [ -n "${LUMBUZ_PASSWORD:-}" ]; then
+    curl -fsS -o /dev/null -c "$JAR" --data-urlencode "password=$LUMBUZ_PASSWORD" "$URL/login"
+fi
+curl -fsS -o /dev/null -b "$JAR" -X POST "$URL/api/scan"
+echo "Tarama başladı. Yeni dosyalar birkaç dakika içinde sitede görünür."

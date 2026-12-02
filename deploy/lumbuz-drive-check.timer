@@ -1,0 +1,9 @@
+[Unit]
+Description=Google Drive bağlantısını 5 dakikada bir kontrol et
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

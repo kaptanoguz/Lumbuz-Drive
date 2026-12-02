@@ -1,0 +1,22 @@
+services:
+  proton-tr-vpn:
+    image: qmcgaw/gluetun:v3
+    container_name: proton-tr-vpn
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    ports:
+      - "127.0.0.1:8888:8888/tcp"
+    environment:
+      - VPN_SERVICE_PROVIDER=custom
+      - VPN_TYPE=wireguard
+      - VPN_ENDPOINT_IP=<PROTON_TR_ENDPOINT_IP>
+      - VPN_ENDPOINT_PORT=51820
+      - WIREGUARD_PUBLIC_KEY=<PROTON_TR_PUBLIC_KEY>
+      - WIREGUARD_PRIVATE_KEY=<YOUR_WIREGUARD_PRIVATE_KEY>
+      - WIREGUARD_ADDRESSES=<YOUR_WIREGUARD_ADDRESS>
+      - HTTPPROXY=on
+      - HTTPPROXY_LISTENING_ADDRESS=:8888
+      - TZ=Europe/Istanbul
