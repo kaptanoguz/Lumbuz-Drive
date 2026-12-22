@@ -162,7 +162,7 @@ function posterCard(it, { caption = false, current = false } = {}) {
 }
 
 function continueCard(c) {
-  if (c.kind === 'om' || c.kind === 'oe') return onlineContinueCard(c);
+  if (c.kind === 'om' || c.kind === 'oe') return '';
   const series = c.kind === 'e' ? S.byKey.get('s:' + c.sid) : null;
   const movie = c.kind === 'm' ? S.movieToTitle.get(c.id) : null;
   const src = series ? (series.bd ? img('s', series.id, 'backdrop', 640) : series.ph ? img('s', series.id, 'poster', 342) : '')
@@ -392,6 +392,7 @@ function renderKids() {
 
 // Online site: kids' films and series from the Online catalog under the library's own.
 async function onlineKids() {
+  return;
   if (!OL.kids) {
     try { OL.kids = (await api.get('/api/online/kids')).rows; } catch { return; }
   }
@@ -427,8 +428,7 @@ function renderList() {
 
 function route() {
   const [view, arg] = (location.hash.slice(1) || 'home').split('/');
-  S.view = ['home', 'movies', 'series', 'collections', 'kids', 'list', 'online', 'live', 'clips'].includes(view) ? view : 'home';
-  if (MERGED && S.view === 'online') S.view = 'movies';
+  S.view = ['home', 'movies', 'series', 'collections', 'kids', 'list', 'live', 'clips'].includes(view) ? view : 'home';
   if ((S.view === 'movies' || S.view === 'series')) S.browse[S.view].genre = arg ? decodeURIComponent(arg) : '';
   if (S.view === 'clips') CL.artist = arg ? decodeURIComponent(arg) : '';
   $$('[data-tab]').forEach(t => t.classList.toggle('active', t.dataset.tab === S.view));
@@ -2672,6 +2672,7 @@ function onlineContinueCard(c) {
 
 /* ---------------- online rows under the library (online site) */
 function onlineBrowse(kind) {
+  return;
   const box = $('#online-browse');
   if (!box) return;
   if (!OL.home) {
@@ -2694,6 +2695,7 @@ function onlineBrowse(kind) {
 const colPart = d => { const o = onlineItem(d); return localOf(o) || o; };
 
 async function onlineCollections() {
+  return;
   const box = $('#online-cols');
   if (!box) return;
   if (!OL.colsLoaded) {
@@ -2793,6 +2795,7 @@ async function onlinePageSearch(q) {
 
 // The search overlay also lists online matches under the library's.
 function searchOnline(q) {
+  return;
   clearTimeout(OL.searchT);
   if (q.trim().length < 2) return;
   OL.searchT = setTimeout(async () => {
@@ -4335,6 +4338,7 @@ const _ytm = {
   nav: 'home',         // 'home' | 'explore' | 'library' | 'liked'
   mood: 'trend',       // active mood/category
   cache: {},           // cat -> items[]
+  cacheAt: {},         // cat -> timestamp ms
   q: '',
   searchItems: null,
   queue: [],
@@ -4482,17 +4486,23 @@ function renderYtmApp() {
   ensureYtmDock();
 }
 
+const YTM_CACHE_TTL_MS = 30 * 60 * 1000;
+
 async function ymLoadCat(cat, force = false) {
-  if (_ytm.cache[cat] && !force) return _ytm.cache[cat];
+  const ts = _ytm.cacheAt[cat] || 0;
+  if (_ytm.cache[cat] && !force && (Date.now() - ts) < YTM_CACHE_TTL_MS) return _ytm.cache[cat];
   try {
     const r = await api.get(`/api/clips/yt/trending?cat=${encodeURIComponent(cat)}${force ? '&refresh=1' : ''}`);
     const items = r.items || [];
-    if (items.length) _ytm.cache[cat] = items;
+    if (items.length) {
+      _ytm.cache[cat] = items;
+      _ytm.cacheAt[cat] = Date.now();
+    }
     return items;
   } catch { return _ytm.cache[cat] || []; }
 }
 
-function renderYtmBody() {
+function renderYtmBody(forceRefresh = false) {
   const body = $('#ym-body');
   if (!body) return;
 
@@ -4559,7 +4569,7 @@ function renderYtmBody() {
       <div id="ym-shelf-${id}">${ytmSkelCards(6)}</div>
     </section>`).join('');
     expCats.forEach(async ([id]) => {
-      const items = await ymLoadCat(id, false);
+      const items = await ymLoadCat(id, forceRefresh);
       const el = $(`#ym-shelf-${id}`);
       if (el) renderYmShelf(el, items, 'cat_' + id);
     });
@@ -4575,7 +4585,10 @@ function renderYtmBody() {
     <section class="ym-sec">
       <div class="ym-sec-head">
         <div><small>${T('RADYO BAŞLAT')}</small><h2>${T('Hızlı Seçimler')} · ${esc(moodLabel)}</h2></div>
-        <button type="button" class="ym-pill-act" data-ym-playcat="${esc(_ytm.mood)}">${icon('play', 'fill')} ${T('Tümünü Çal')}</button>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button type="button" class="ym-pill-act ghost" data-ym-refresh="main">${icon('refresh')} ${T('Yenile')}</button>
+          <button type="button" class="ym-pill-act" data-ym-playcat="${esc(_ytm.mood)}">${icon('play', 'fill')} ${T('Tümünü Çal')}</button>
+        </div>
       </div>
       <div id="ym-qp-box">${ytmSkelCards(4)}</div>
     </section>
@@ -4588,31 +4601,35 @@ function renderYtmBody() {
     <section class="ym-sec">
       <div class="ym-sec-head">
         <div><small>${T('KEŞFETMEYE DEVAM ET')}</small><h2>${esc(secLabel)}</h2></div>
+        <button type="button" class="ym-pill-act ghost" data-ym-refresh="sec">${icon('refresh')} ${T('Yenile')}</button>
       </div>
       <div id="ym-sec-shelf">${ytmSkelCards(6)}</div>
     </section>`;
 
-  ymLoadCat(_ytm.mood, false).then(items => {
+  ymLoadCat(_ytm.mood, forceRefresh).then(items => {
     const qp = $('#ym-qp-box'), ms = $('#ym-main-shelf');
     if (qp) {
       qp.innerHTML = items.length
         ? `<div class="ym-qpgrid">${items.slice(0, 8).map((x, i) => ytmQuickPickRow(x, 'cat_' + _ytm.mood, i)).join('')}</div>`
         : `<div class="yt-msg-empty">${T('Şarkılar yüklenemedi.')}</div>`;
     }
-    if (ms) renderYmShelf(ms, items, 'cat_' + _ytm.mood);
+    if (ms) {
+      const rest = items.length > 8 ? items.slice(8) : items;
+      renderYmShelf(ms, rest, 'cat_' + _ytm.mood, items.length > 8 ? 8 : 0);
+    }
   });
 
-  ymLoadCat(secCat, false).then(items => {
+  ymLoadCat(secCat, forceRefresh).then(items => {
     const ss = $('#ym-sec-shelf');
     if (ss) renderYmShelf(ss, items, 'cat_' + secCat);
   });
 }
 
-function renderYmShelf(el, items, listKey) {
+function renderYmShelf(el, items, listKey, offset = 0) {
   if (!items || !items.length) { el.innerHTML = `<div class="yt-msg-empty">${T('İçerik bulunamadı.')}</div>`; return; }
   el.innerHTML = `<div class="rail-wrap">
     <button class="rail-btn prev" hidden>${icon('left')}</button>
-    <div class="rail ym-sqrail">${items.map((x, i) => ytmSquareCard(x, listKey, i)).join('')}</div>
+    <div class="rail ym-sqrail">${items.map((x, i) => ytmSquareCard(x, listKey, i + offset)).join('')}</div>
     <button class="rail-btn next">${icon('right')}</button>
   </div>`;
   wireRails(el);
@@ -5026,7 +5043,48 @@ document.addEventListener('click', e => {
     return;
   }
   const ref = e.target.closest('[data-ym-refresh]');
-  if (ref) { delete _ytm.cache[_ytm.mood]; renderYtmBody(); return; }
+  if (ref) {
+    const scope = ref.dataset.ymRefresh || 'all';
+    const secCat = _ytm.mood === 'global' ? 'nostalgia' : 'global';
+    if (scope === 'sec') {
+      delete _ytm.cache[secCat];
+      delete _ytm.cacheAt[secCat];
+      const ss = $('#ym-sec-shelf');
+      if (ss) ss.innerHTML = ytmSkelCards(6);
+      toast(T('Liste yenileniyor...'), 1400);
+      ymLoadCat(secCat, true).then(items => {
+        const el = $('#ym-sec-shelf');
+        if (el) renderYmShelf(el, items, 'cat_' + secCat);
+      });
+    } else if (scope === 'main') {
+      delete _ytm.cache[_ytm.mood];
+      delete _ytm.cacheAt[_ytm.mood];
+      const qp = $('#ym-qp-box'), ms = $('#ym-main-shelf');
+      if (qp) qp.innerHTML = ytmSkelCards(4);
+      if (ms) ms.innerHTML = ytmSkelCards(6);
+      toast(T('Liste yenileniyor...'), 1400);
+      ymLoadCat(_ytm.mood, true).then(items => {
+        const q2 = $('#ym-qp-box'), m2 = $('#ym-main-shelf');
+        if (q2) {
+          q2.innerHTML = items.length
+            ? `<div class="ym-qpgrid">${items.slice(0, 8).map((x, i) => ytmQuickPickRow(x, 'cat_' + _ytm.mood, i)).join('')}</div>`
+            : `<div class="yt-msg-empty">${T('Şarkılar yüklenemedi.')}</div>`;
+        }
+        if (m2) {
+          const rest = items.length > 8 ? items.slice(8) : items;
+          renderYmShelf(m2, rest, 'cat_' + _ytm.mood, items.length > 8 ? 8 : 0);
+        }
+      });
+    } else {
+      const toClear = _ytm.nav === 'explore'
+        ? ['pop', 'rap', 'global', 'nostalgia', 'rock']
+        : [_ytm.mood, secCat];
+      toClear.forEach(c => { delete _ytm.cache[c]; delete _ytm.cacheAt[c]; });
+      toast(T('Liste yenileniyor...'), 1400);
+      renderYtmBody(true);
+    }
+    return;
+  }
   const clr = e.target.closest('[data-ym-clear]');
   if (clr) {
     _ytm.q = ''; _ytm.searchItems = null;

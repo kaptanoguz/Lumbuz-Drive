@@ -4,8 +4,12 @@ Only streams served from the broadcaster's own servers (or the CDN its own websi
 paid channels are left out on purpose. The server never carries video. It keeps the channel logos (so the list looks
 right without internet), and every few hours it downloads each channel's small playlist file to see whether the
 channel is on air, so dead channels drop out of the list by themselves."""
+import json
 import os
 import re
+import shutil
+import subprocess
+import sys
 import threading
 import time
 from urllib.parse import quote, urljoin, urlsplit
@@ -40,9 +44,10 @@ CHANNELS = [
                                               'https://ciner.daioncdn.net/showtv/showtv.m3u8?app=4bc856ef-4c68-4a94-bc87-37dfaaa66558']),
     ('TLC.tr', 'TLC', 'belgesel', '720p', ['https://dogus.daioncdn.net/tlc/tlc.m3u8?app=1aca0aa1-06e3-41ff-a8e5-38d7df475469'], 'tr'),
     ('TV85.tr', 'TV8,5', 'ulusal', '1080p', ['https://tv8.daioncdn.net/tv8bucuk/tv8bucuk.m3u8?app=tv8bucuk_web&ce=3'], 'tr'),
-    ('TV4.tr', 'TV4', 'ulusal', '1080p', ['https://turkmedya-live.ercdn.net/tv4/tv4.m3u8']),
+    ('TV4.tr', 'TV4', 'ulusal', '1080p', ['https://tv4-live.lg.mncdn.com/tv4_turkmedya/live.m3u8']),
     ('BiKanal.tr', 'Bi Kanal', 'ulusal', '1080p', ['https://bikanal-live.ercdn.net/bikanal/bikanal.m3u8']),
-    ('360.tr', '360', 'ulusal', '1080p', ['https://turkmedya-live.ercdn.net/tv360/tv360.m3u8']),
+    ('360.tr', '360', 'ulusal', '1080p', ['https://360tv-live.lg.mncdn.com/tv360_turkmedya/live.m3u8']),
+    ('KozaTV.tr', 'Koza TV', 'ulusal', 'HD', ['yt:UC4Ohyy56H4EZAy0Pagsv3iA#Upe7kEomEO0']),
     ('TRTGenc.tr', 'TRT Genç', 'ulusal', '1440p', ['https://tv-trtgenc.medya.trt.com.tr/master.m3u8'], 'tr'),
     ('DMAX.tr', 'DMAX', 'belgesel', '720p', ['https://dogus.daioncdn.net/dmax/dmax.m3u8?app=5a02c599-d17e-4982-9b04-090934d51af7'], 'tr'),
 
@@ -54,7 +59,7 @@ CHANNELS = [
                                               'yt:UCoHnRpOS5rL62jTmSDO5Npw']),
     ('HaberturkTV.tr', 'Habertürk', 'haber', '1080p', ['https://ciner.daioncdn.net/haberturktv/haberturktv.m3u8?app=c98ab0b0-50cc-495b-bb37-778e91f5ff5b&ce=3']),
     ('HaberGlobal.tr', 'Haber Global', 'haber', 'HD', ['yt:UCtc-a9ZUIg0_5HpsPxEO7Qg#EqoCJ8BPxtE']),
-    ('24TV.tr', 'TV24', 'haber', '1080p', ['https://turkmedya-live.ercdn.net/tv24/tv24.m3u8']),
+    ('24TV.tr', 'TV24', 'haber', '1080p', ['https://kanal24-live.lg.mncdn.com/kanal24_turkmedya/live.m3u8', 'yt:UCN7VYCsI4Lx1-J4_BtjoWUA']),
     ('BloombergHT.tr', 'Bloomberg HT', 'haber', '720p', ['https://ciner.daioncdn.net/bloomberght/bloomberght.m3u8?app=201b9556-b11c-4d92-b264-f21fd24e9aaf&ce=3']),
     ('CNBCe.tr', 'CNBC-e', 'haber', 'HD', ['https://hnpsechtsc.turknet.ercdn.net/xpnvudnlsv/cnbc-e/cnbc-e.m3u8']),
     ('TBMMTV.tr', 'TBMM TV', 'haber', '720p', ['https://meclistv-live.ercdn.net/meclistv/meclistv.m3u8']),
@@ -64,9 +69,10 @@ CHANNELS = [
     ('TRTSporYildiz.tr', 'TRT Spor Yıldız', 'spor', '1440p', ['https://trt.daioncdn.net/trtspor-yildiz/master.m3u8?app=web&platform=trtspor'], 'tr'),
     ('ASpor.tr', 'A Spor', 'spor', '1080p', ['https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/aspor/aspor.m3u8']),
     ('HTSporTV.tr', 'HT Spor', 'spor', '1080p', ['https://ciner.daioncdn.net/ht-spor/ht-spor.m3u8?app=web']),
+    ('SuperLigOzet.tr', 'Süper Lig Özetler (BJK·GS·FB·TS)', 'spor', 'HD', ['yt:UCPe9vNjHF1kEExT5kHwc7aw#superlig']),
     ('FIFAPlus.uk', 'FIFA+', 'spor', '720p', ['https://a62dad94.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/UmFrdXRlblRWLWV1X0ZJRkFQbHVzRW5nbGlzaF9ITFM/playlist.m3u8']),
 
-    ('RedBullTV.at', 'Red Bull TV', 'spor', 'HD', ['https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8']),
+    ('RedBullTV.at', 'Red Bull TV', 'spor', '1080p', ['https://shls-live-enc.edgenextcdn.net/out/v1/ad35123d4ad041068bce26ae67ee3180/index.m3u8']),
     # Live during events and marathons; otherwise their newest video plays.
     ('Olympics.ch', 'Olympics', 'spor', 'HD', ['yt:UCTl3QQTvqHFjurroKxexy2Q']),
     ('WWE.us', 'WWE', 'spor', 'HD', ['yt:UCJ5v_MCY6GNUBTO8-D3XoAg']),
@@ -172,7 +178,7 @@ def _proxies_for(url):
     if not LIVETV_PROXY or not url or url.startswith('yt:'):
         return None
     h = urlsplit(url).hostname or ''
-    if any(d in h for d in ('medya.trt.com.tr', 'daioncdn.net', 'ercdn.net')):
+    if any(d in h for d in ('medya.trt.com.tr', 'daioncdn.net', 'ercdn.net', 'lg.mncdn.com')):
         return {'http': LIVETV_PROXY, 'https': LIVETV_PROXY}
     return None
 _lock = threading.Lock()
@@ -206,7 +212,17 @@ def channels():
             # has no 24/7 live stream, like DW Documentary).
             chan, _, fixed = url[3:].partition('#')
             item['yt'] = chan
-            if fixed == 'uploads':
+            if fixed == 'superlig':
+                key = f'{chan}#superlig'
+                hit = _ytu.get(key)
+                if hit:
+                    vids, pl_id = hit[1], hit[2]
+                else:
+                    vids, pl_id = youtube_superlig_highlights(chan)
+                item['ytl'] = pl_id or SUPERLIG_FALLBACK_PLAYLIST
+                if vids:
+                    item['ytv'], item['ytp'] = vids[0], ','.join(vids[1:])
+            elif fixed == 'uploads':
                 item['ytl'] = 'UU' + chan[2:]
                 # Already published videos only: the uploads playlist starts with announced premieres, which
                 # YouTube's player shows as "Video unavailable".
@@ -277,6 +293,9 @@ def _check_url(url):
     """(on air, CORS allowed) for one stream. Verifies playlist AND first media segment so geo-blocked/401/503
     streams drop cleanly instead of appearing playable."""
     if url.startswith('yt:'):
+        if url.endswith('#superlig'):
+            youtube_superlig_highlights(url[3:].partition('#')[0])
+            return True, True
         if url.endswith('#uploads'):
             youtube_uploads(url[3:].partition('#')[0])
         elif '#' not in url:
@@ -383,6 +402,100 @@ def _yt_feed(channel_id):
 
 
 _ytu = {}
+
+SUPERLIG_FALLBACK_PLAYLIST = 'PLKJN0lLn9v6c'
+_SUPERLIG_TEAMS = ('beşiktaş', 'besiktas', 'galatasaray', 'fenerbahçe', 'fenerbahce', 'trabzonspor')
+_SUPERLIG_EXCLUDE = ('basketbol', 'voleybol', 'kadın', 'kadin', 'röportaj', 'açıklama', 'basın', '#shorts', 'shorts', 'fuzul', 'beko', 'opet')
+
+
+def _ytdlp_bin():
+    venv_bin = os.path.join(os.path.dirname(sys.executable), 'yt-dlp')
+    if os.path.isfile(venv_bin) and os.access(venv_bin, os.X_OK):
+        return venv_bin
+    return shutil.which('yt-dlp') or 'yt-dlp'
+
+
+def _tr_lower(s):
+    return (s or '').replace('İ', 'i').replace('I', 'ı').lower()
+
+
+def _is_superlig_team_match(title, require_highlight_kw=False):
+    tl = _tr_lower(title)
+    if any(x in tl for x in _SUPERLIG_EXCLUDE):
+        return False
+    if not any(tm in tl for tm in _SUPERLIG_TEAMS):
+        return False
+    if require_highlight_kw:
+        has_ozet = any(k in tl for k in ('özet', 'ozet', 'highlights'))
+        has_lig = any(k in tl for k in ('süper lig', 'super lig', 'maç özeti', 'geniş özet', 'match highlights'))
+        return has_ozet and has_lig
+    return True
+
+
+def youtube_superlig_highlights(channel_id='UCPe9vNjHF1kEExT5kHwc7aw'):
+    """Newest official Süper Lig match highlights for Beşiktaş, Galatasaray, Fenerbahçe, and Trabzonspor."""
+    key = f'{channel_id}#superlig'
+    hit = _ytu.get(key)
+    if hit and time.time() - hit[0] < YT_MAX_AGE:
+        return hit[1], hit[2]
+
+    ytdlp = _ytdlp_bin()
+    vids = []
+    seen = set()
+
+    def _add(vid):
+        if vid and re.fullmatch(r'[\w-]{11}', vid) and vid not in seen:
+            seen.add(vid)
+            vids.append(vid)
+
+    # Step A: Check channel RSS feed first so very latest matches appear immediately.
+    try:
+        status, body, _, _ = _read(f'https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}', _YT_HEADERS)
+        if status == 200:
+            for entry in body.split('<entry>')[1:]:
+                vid_m = re.search(r'<yt:videoId>([\w-]{11})</yt:videoId>', entry)
+                tit_m = re.search(r'<title>(.*?)</title>', entry, re.S)
+                if vid_m and tit_m and _is_superlig_team_match(tit_m.group(1), require_highlight_kw=True):
+                    _add(vid_m.group(1))
+    except (requests.RequestException, OSError):
+        pass
+
+    # Step B: Dynamically locate the latest Trendyol Süper Lig highlights playlist and read newest-first (reversed).
+    pl_id = SUPERLIG_FALLBACK_PLAYLIST
+    try:
+        out = subprocess.check_output(
+            [ytdlp, '--flat-playlist', '--dump-single-json', '--playlist-end', '30', '--no-warnings',
+             f'https://www.youtube.com/channel/{channel_id}/playlists'],
+            stderr=subprocess.DEVNULL, timeout=20,
+        )
+        data = json.loads(out.decode('utf-8', errors='ignore'))
+        for e in (data.get('entries') or []):
+            t = _tr_lower(e.get('title') or '')
+            if 'süper lig' in t and 'özet' in t and 'shorts' not in t and 'basketbol' not in t and e.get('id'):
+                pl_id = e['id']
+                break
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+
+    try:
+        out = subprocess.check_output(
+            [ytdlp, '--flat-playlist', '--dump-single-json', '--no-warnings',
+             f'https://www.youtube.com/playlist?list={pl_id}'],
+            stderr=subprocess.DEVNULL, timeout=25,
+        )
+        data = json.loads(out.decode('utf-8', errors='ignore'))
+        for e in reversed(data.get('entries') or []):
+            if _is_superlig_team_match(e.get('title') or '', require_highlight_kw=False):
+                _add(e.get('id'))
+                if len(vids) >= 25:
+                    break
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+
+    if not vids and hit:
+        vids, pl_id = hit[1], hit[2]
+    _ytu[key] = (time.time(), vids, pl_id)
+    return vids, pl_id
 
 
 def youtube_uploads(channel_id):

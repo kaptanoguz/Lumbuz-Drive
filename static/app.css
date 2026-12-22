@@ -754,8 +754,6 @@ button.prov:hover { transform: translateY(-2px) scale(1.06); }
 }
 @keyframes kids-fall { to { transform: translateY(112vh) rotate(560deg); } }
 @media (max-width: 860px) {
-  .tabbar { grid-template-columns: repeat(7, 1fr); }
-  body[data-merged] .tabbar { grid-template-columns: repeat(6, 1fr); }
   .tabbar a { font-size: 10px; letter-spacing: -.01em; }
   .kids-hero { padding-top: calc(var(--nav-h) + 22px); }
   .kids-sky span { font-size: 22px; opacity: .4; }

@@ -767,6 +767,7 @@ def _can_copy_webcodecs_v(info, q):
         and 0 < vwidth <= 1920
         and vheight <= 1088
         and (vlevel == 0 or vlevel <= 41)
+        and int(vinfo.get('bframes') or 0) == 0
         and q == 0
     )
 
@@ -1531,13 +1532,7 @@ def subs_download():
 # ---------------------------------------------------------------- online (TMDb catalog, frameXTV player)
 
 def _online(fn, *args):
-    try:
-        data = fn(*args, request_lang())
-    except online.Unavailable as e:
-        return jsonify({'error': str(e)}), 503
-    if data is None:
-        abort(404)
-    return jsonify(data)
+    abort(404)
 
 
 @app.route('/api/online/home')
@@ -1562,8 +1557,7 @@ def api_online_search():
 
 @app.route('/api/online/title/<kind>/<int:tm>')
 def api_online_title(kind, tm):
-    if kind not in ('m', 's'):
-        abort(404)
+    abort(404)
     try:
         data = online.title(kind, tm, request_lang())
     except online.Unavailable as e:
